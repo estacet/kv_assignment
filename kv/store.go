@@ -51,3 +51,108 @@ func NewStore() Store {
 
 	return nil
 }
+
+type Entry struct {
+	value          string
+	expirationTime time.Time
+}
+type MyStore struct {
+	myCache map[string]Entry
+}
+
+func (s MyStore) Set(key, value string, ttl time.Duration) {
+	var expirationTime time.Time
+	if ttl > 0 {
+		expirationTime = time.Now().Add(ttl)
+	}
+
+	s.myCache = map[string]Entry{
+		key: {value, expirationTime},
+	}
+}
+func (s MyStore) Get(key string) (string, bool) {
+	value, exists := s.myCache[key]
+
+	if !exists {
+		return "", false
+	}
+
+	if value.expirationTime.Before(time.Now()) {
+		return value.value, false
+	}
+
+	return value.value, true
+}
+
+func (s MyStore) Delete(key string) {
+	delete(s.myCache, key)
+}
+
+func (s MyStore) Exists(key string) bool {
+	value, exists := s.myCache[key]
+
+	if !exists {
+		return false
+	}
+
+	if value.expirationTime.Before(time.Now()) {
+		return false
+	}
+
+	return true
+}
+
+// SetNX sets a key only if it does Not eXist.
+// Returns true if the key was set, false if it already existed.
+func (s MyStore) SetNX(key, value string, ttl time.Duration) bool {
+	_, exists := s.myCache[key]
+
+	if exists {
+		return false
+	}
+
+	expirationTime := time.Now().Add(ttl)
+	s.myCache = map[string]Entry{
+		key: {value, expirationTime},
+	}
+
+	return true
+}
+
+// TTL returns the remaining time-to-live for a key.
+// Returns (0, false) if key doesn't exist or has no expiration.
+// Returns (duration, true) if key exists and has TTL set.
+func (s MyStore) TTL(key string) (time.Duration, bool) {
+	value, exists := s.myCache[key]
+
+	if !exists {
+		return 0, false
+	}
+
+	if value.expirationTime.IsZero() {
+		return 0, false
+	}
+
+	return value.expirationTime.Sub(time.Now()), true
+}
+
+// Expire sets or updates the TTL on an existing key.
+// Returns true if the key exists and TTL was set, false otherwise.
+// If ttl <= 0, the expiration is removed (key becomes permanent).
+func (s MyStore) Expire(key string, ttl time.Duration) bool {
+	value, exists := s.myCache[key]
+
+	if !exists {
+		return false
+	}
+
+	if !value.expirationTime.IsZero() {
+		value.expirationTime = time.Now().Add(ttl)
+	} else {
+		value.expirationTime = time.Time{}
+	}
+
+	s.myCache[key] = value
+
+	return true
+}
